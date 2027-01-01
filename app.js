@@ -1,6 +1,24 @@
 // 영상 자르기 · 소리 조절 (폰 브라우저 안에서 ffmpeg.wasm 으로 처리. 영상은 기기 밖으로 나가지 않는다)
 import { FFmpeg } from './vendor/ffmpeg/index.js';
-import { toBlobURL } from './vendor/util/index.js';
+
+// 엔진 파일 받기 (진행률 표시). GitHub Pages 는 gzip 으로 압축해 보내서 Content-Length 가 압축된 크기라
+// @ffmpeg/util 의 toBlobURL(진행률)은 "다운로드 실패"로 잘못 판단한다. 그래서 직접 받고, 전체 크기는 실제 파일 크기로 어림한다.
+const WASM_SIZE = 32232419;
+async function download(url, type, onProgress) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`엔진 파일을 받지 못했습니다 (${res.status})`);
+  const plain = !res.headers.get('content-encoding') && Number(res.headers.get('content-length'));
+  const total = plain || WASM_SIZE;
+  if (!res.body || !res.body.getReader) return URL.createObjectURL(new Blob([await res.arrayBuffer()], { type }));
+  const reader = res.body.getReader(), chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    onProgress(Math.min(got, total), total);
+  }
+  return URL.createObjectURL(new Blob(chunks, { type }));
+}
 
 const $ = id => document.getElementById(id);
 const v = $('v'), pv = $('pv'), ctx = pv.getContext('2d');
@@ -21,11 +39,11 @@ function engine() {
   ffReady = (async () => {
     $('engine').hidden = false;
     const base = new URL('./vendor/core/', location.href).href;
-    const wasmURL = await toBlobURL(base + 'ffmpeg-core.wasm', 'application/wasm', true, ({ received, total }) => {
-      const t = total > 0 ? total : 32232419;
+    const wasmURL = await download(base + 'ffmpeg-core.wasm', 'application/wasm', (received, t) => {
       $('engineBar').value = Math.min(100, received / t * 100);
       $('engineText').textContent = `처리 엔진 준비 중… ${(received / 1048576).toFixed(0)} / ${(t / 1048576).toFixed(0)}MB (처음 한 번만)`;
     });
+    $('engineText').textContent = '처리 엔진 시작 중…';
     ff = new FFmpeg();
     ff.on('log', ({ message }) => { logs.push(message); if (logs.length > 400) logs.shift(); });
     await ff.load({ coreURL: base + 'ffmpeg-core.js', wasmURL });
