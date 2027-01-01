@@ -350,7 +350,7 @@ function renderResults() {
 
 render(); applyAudio();
 // 자동 시험용 (화면 조작 없이 구간·결과를 다룰 수 있게)
-window.vc = { logs: () => logs.slice(), cur: () => cur && { duration: cur.duration, w: cur.w, h: cur.h }, setSegs: s => { segs = s; sel = -1; render(); }, clearResults: () => { results = []; renderResults(); }, results: () => results };
+window.vc = { ready: () => engine().then(() => true, e => "실패: " + e.message), logs: () => logs.slice(), cur: () => cur && { duration: cur.duration, w: cur.w, h: cur.h }, setSegs: s => { segs = s; sel = -1; render(); }, clearResults: () => { results = []; renderResults(); }, results: () => results };
 // 앱 설치(홈 화면에 추가)와 오프라인 사용
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // 처리 엔진은 미리 받아 둔다 (영상을 고르기 전에 준비되게)
